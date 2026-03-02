@@ -1,0 +1,42 @@
+name: Despliegue a AWS Fargate (Adrian)
+
+on:
+  push:
+    branches: [ "main", "master" ] # Se activa al hacer push a la rama principal
+
+env:
+  AWS_REGION: us-east-1
+  ECR_REPOSITORY: repo-contenedor-adrian
+  ECS_CLUSTER: cluster-fargate-adrian
+  ECS_SERVICE: servicio-fargate-adrian
+
+jobs:
+  deploy:
+    name: Construir y Desplegar
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout del código
+      uses: actions/checkout@v4
+
+    - name: Configurar credenciales de AWS
+      uses: aws-actions/configure-aws-credentials@v4
+      with:
+        aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+        aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        aws-region: ${{ env.AWS_REGION }}
+
+    - name: Iniciar sesión en Amazon ECR
+      id: login-ecr
+      uses: aws-actions/amazon-ecr-login@v2
+
+    - name: Construir, etiquetar y subir imagen a ECR
+      env:
+        ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+      run: |
+        docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:latest .
+        docker push $ECR_REGISTRY/$ECR_REPOSITORY:latest
+
+    - name: Forzar actualización del servicio en ECS Fargate
+      run: |
+        aws ecs update-service --cluster $ECS_CLUSTER --service $ECS_SERVICE --force-new-deployment
